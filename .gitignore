@@ -35,9 +35,6 @@ bower_components
 # node-waf configuration
 .lock-wscript
 
-# Compiled binary addons (https://nodejs.org/api/addons.html)
-build/Release
-
 # Dependency directories
 node_modules/
 jspm_packages/
@@ -92,7 +89,6 @@ out
 dist
 
 # Gatsby files
-.cache/
 # Comment in the public line in if your project uses Gatsby and not Next.js
 # https://nextjs.org/blog/next-9-1#public-directory-support
 # public
@@ -100,9 +96,8 @@ dist
 # vuepress build output
 .vuepress/dist
 
-# vuepress v2.x temp and cache directory
+# vuepress v2.x temp directory
 .temp
-.cache
 
 # Docusaurus cache and generated files
 .docusaurus
@@ -129,13 +124,17 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-# hvigor
-node_modules
-oh_modules
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# HarmonyOS / DevEco
+oh_modules/
 local.properties
-.idea
-.hvigor
-.preview
+.idea/
+.hvigor/
+.preview/
 **/build
 **/.test
 .cxx
@@ -144,9 +143,11 @@ local.properties
 .clangd
 .clang-tidy
 .clang-format
+
+# mars xlog sync
 xlog/src/main/cpp/mars
 .mars-sync/
 
-# superpowers
+# Superpowers local execution state
+.superpowers/
 docs/superpowers
-.superpowers
