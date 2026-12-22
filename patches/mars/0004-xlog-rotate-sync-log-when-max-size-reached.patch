@@ -1,0 +1,40 @@
+From 0662f70386fa75fb2f90f0366c26c46047f21f43 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 14:58:35 +0800
+Subject: [PATCH 4/4] xlog: rotate sync log when max size reached
+
+---
+ mars/xlog/src/appender.cc | 16 ++++++++++++----
+ 1 file changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index 3da89cd9..3b61ea51 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -751,11 +751,19 @@ bool XloggerAppender::__OpenLogFile(const std::string& _log_dir) {
+         tm filetm = *localtime(&openfiletime_);
+ 
+         if (filetm.tm_year == tcur.tm_year && filetm.tm_mon == tcur.tm_mon && filetm.tm_mday == tcur.tm_mday) {
+-            return true;
++            bool size_reached = false;
++            if (max_file_size_ > 0) {
++                long file_pos = ftell(logfile_);
++                size_reached = file_pos >= 0 && static_cast<uint64_t>(file_pos) >= max_file_size_;
++            }
++            if (!size_reached) {
++                return true;
++            }
++            __CloseLogFile();
++        } else {
++            fclose(logfile_);
++            logfile_ = nullptr;
+         }
+-
+-        fclose(logfile_);
+-        logfile_ = nullptr;
+     }
+ 
+     uint64_t now_tick = gettickcount();
+-- 
+2.39.5 (Apple Git-154)
+

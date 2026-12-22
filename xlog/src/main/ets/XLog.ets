@@ -32,10 +32,10 @@ export class XLog {
     const xlog = new XLogClient();
     LoggerManager.setLogger(xlog);
     LoggerManager.setPubKey(builder.pubKey);
-    LoggerManager.appenderOpen(builder.logLevel, builder.mode, builder.logDir, builder.namePrefix);
-    LoggerManager.setConsoleLogOpen(builder.consoleLog);
     LoggerManager.setMaxFileSize(builder.maxFileSize);
     LoggerManager.setMaxAliveTime(builder.maxAliveTime);
+    LoggerManager.appenderOpen(builder.logLevel, builder.mode, builder.logDir, builder.namePrefix);
+    LoggerManager.setConsoleLogOpen(builder.consoleLog);
     LoggerManager.setLogDir(builder.logDir);
     XLog.initialed = true;
     LoggerManager.getLogger().printInfo(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "Init XLog success!");
@@ -53,6 +53,7 @@ export class XLog {
    */
   static closeLog(): void {
     LoggerManager.appenderClose();
+    XLog.initialed = false;
   }
 
   /**

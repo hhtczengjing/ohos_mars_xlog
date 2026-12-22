@@ -1,7 +1,7 @@
 From 08f9fdf6a2139dbd72908e4a9db167cd13fd63da Mon Sep 17 00:00:00 2001
 From: zengjing <hhtczengjing@gmail.com>
 Date: Tue, 22 Dec 2026 10:25:56 +0800
-Subject: [PATCH 1/3] mars patch: 0001-ohos-console-log-null-check
+Subject: [PATCH 1/4] mars patch: 0001-ohos-console-log-null-check
 
 ---
  mars/xlog/ohos/ConsoleLog.cc | 30 ++++++++++++++++++------------
