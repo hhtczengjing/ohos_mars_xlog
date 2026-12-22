@@ -1,0 +1,43 @@
+From af76c022077d15c6bbf92b9dae24dc9d01c53b97 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 10:25:56 +0800
+Subject: [PATCH 2/3] mars patch: 0002-ohos-arm-asm-unified-syntax
+
+---
+ mars/xlog/crypt/micro-ecc-master/asm_arm.inc | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/mars/xlog/crypt/micro-ecc-master/asm_arm.inc b/mars/xlog/crypt/micro-ecc-master/asm_arm.inc
+index 688fdc75..89ccb5d4 100755
+--- a/mars/xlog/crypt/micro-ecc-master/asm_arm.inc
++++ b/mars/xlog/crypt/micro-ecc-master/asm_arm.inc
+@@ -38,7 +38,7 @@
+ #if (uECC_PLATFORM == uECC_arm_thumb2)
+     #define RESUME_SYNTAX
+ #else
+-    #define RESUME_SYNTAX ".syntax divided \n\t"
++    #define RESUME_SYNTAX ".syntax unified \n\t"
+ #endif
+ 
+ #if (uECC_OPTIMIZATION_LEVEL >= 2)
+@@ -620,7 +620,7 @@ uECC_VLI_API void uECC_vli_mult(uECC_word_t *result,
+         "str %[r3], [%[r0], %[r6]] \n\t" /* result[num_words * 2 - 1] = c0 */
+         "pop {%[r0]} \n\t"               /* pop result off the stack */
+         
+-        ".syntax divided \n\t"
++        ".syntax unified \n\t"
+         : [r3] "+l" (num_words), [r4] "=&l" (r4),
+           [r5] "=&l" (r5), [r6] "=&l" (r6), [r7] "=&l" (r7)
+         : [r0] "l" (result), [r1] "l" (left), [r2] "l" (right)
+@@ -805,7 +805,7 @@ uECC_VLI_API void uECC_vli_square(uECC_word_t *result,
+         "str %[r2], [%[r0], %[r5]] \n\t" /* result[num_words * 2 - 1] = c0 */
+         "pop {%[r0]} \n\t"               /* pop result off the stack */
+ 
+-        ".syntax divided \n\t"
++        ".syntax unified \n\t"
+         : [r2] "+l" (num_words), [r3] "=&l" (r3), [r4] "=&l" (r4),
+           [r5] "=&l" (r5), [r6] "=&l" (r6), [r7] "=&l" (r7)
+         : [r0] "l" (result), [r1] "l" (left)
+-- 
+2.39.5 (Apple Git-154)
+

@@ -1,0 +1,10 @@
+{
+  "upstream_url": "https://github.com/Tencent/mars.git",
+  "revision": "db98964cbc992c1191e4d993619adad72452fcdc",
+  "upstream_prefix": "mars",
+  "output_dir": "xlog/src/main/cpp/mars",
+  "cache_dir": ".mars-sync",
+  "patch_dir": "patches/mars",
+  "series_file": "series",
+  "export_dirs": ["xlog", "comm", "boost", "zstd"]
+}

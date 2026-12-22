@@ -145,3 +145,8 @@ local.properties
 .clang-tidy
 .clang-format
 xlog/src/main/cpp/mars
+.mars-sync/
+
+# superpowers
+docs/superpowers
+.superpowers

@@ -1,0 +1,42 @@
+From 15c202f412141d5c3779e09296ea31cfcfc86e63 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 10:26:25 +0800
+Subject: [PATCH 3/3] xlog: omit unused MD5 code in minimal build
+
+---
+ mars/comm/strutil.cc | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/mars/comm/strutil.cc b/mars/comm/strutil.cc
+index f8d52df1..0fae7de6 100644
+--- a/mars/comm/strutil.cc
++++ b/mars/comm/strutil.cc
+@@ -30,7 +30,9 @@
+ #include <locale>
+ 
+ #include "comm/xlogger/xlogger.h"
++#ifndef MARS_XLOG_MINIMAL
+ #include "openssl/md5.h"
++#endif
+ 
+ #ifdef WIN32
+ #define snprintf _snprintf
+@@ -329,6 +331,7 @@ size_t ci_find_substr(const std::string& str, const std::string& sub, size_t pos
+         return std::string::npos;  // not found
+ }
+ 
++#ifndef MARS_XLOG_MINIMAL
+ std::string BufferMD5(const std::string &buf) {
+     return BufferMD5(buf.data(), buf.size());
+ }
+@@ -338,6 +341,7 @@ std::string BufferMD5(const void* buffer, size_t size) {
+     MD5(static_cast<const unsigned char*>(buffer), static_cast<unsigned int>(size), md5);
+     return strutil::MD5DigestToBase16(md5);
+ }
++#endif
+ 
+ std::string MD5DigestToBase16(const uint8_t digest[16]) {
+     return DigestToBase16(&digest[0], 16);
+-- 
+2.39.5 (Apple Git-154)
+
