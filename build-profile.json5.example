@@ -1,10 +1,11 @@
+// 首次克隆后复制为 build-profile.json5。
+// 真机调试的签名配置请在 DevEco Studio 中按本机环境设置，不要提交个人签名材料。
 {
   "app": {
     "signingConfigs": [],
     "products": [
       {
         "name": "default",
-        "signingConfig": "default",
         "compatibleSdkVersion": "5.0.0(12)",
         "runtimeOS": "HarmonyOS",
         "buildOption": {

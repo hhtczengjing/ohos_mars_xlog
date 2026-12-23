@@ -1,3 +1,6 @@
+# Local HarmonyOS build/signing configuration
+/build-profile.json5
+
 # Logs
 logs
 *.log
