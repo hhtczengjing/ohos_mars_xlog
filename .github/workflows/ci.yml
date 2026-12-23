@@ -49,17 +49,10 @@ jobs:
       - name: Install ohpm dependencies
         run: ohpm install --all --registry https://ohpm.openharmony.cn/ohpm/
 
-      - name: Run ArkTS host unit tests
-        run: |
-          set -e
-          hvigorw --mode module -p module=xlog@default -p product=default test --no-daemon
-          result="xlog/.test/default/intermediates/test/coverage_data/test_result.txt"
-          test -f "$result"
-          grep -q "^Tests run:" "$result"
-          if grep -Eq "Failure: [1-9]|Error: [1-9]" "$result"; then
-            exit 1
-          fi
-          grep "^Tests run:" "$result" | tail -1
+      # `hvigor test` starts Previewer to execute ArkTS tests and stalled in
+      # the Linux command-line-tools environment. Keep ArkTS test execution
+      # on a DevEco or self-hosted runner and use this job for release build
+      # verification instead.
 
       - name: Build release HAR
         run: >-
