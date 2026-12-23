@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        run: python3 -m pip install cryptography zstandard
+
+      - name: Run Python tests
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+
+      - name: Check mars patch series
+        run: python3 scripts/mars_sync.py check
+
+      - name: Setup HarmonyOS SDK
+        uses: hhtczengjing/setup_ohos_sdk@v1
+        with:
+          version: '6.1.0.830'
+
+      - name: Prepare unsigned build profile
+        run: cp build-profile.json5.example build-profile.json5
+
+      - name: Sync mars sources
+        run: python3 scripts/mars_sync.py sync
+
+      - name: Install ohpm dependencies
+        run: ohpm install --all --registry https://ohpm.openharmony.cn/ohpm/
+
+      - name: Run ArkTS host unit tests
+        run: |
+          set -e
+          hvigorw --mode module -p module=xlog@default -p product=default test --no-daemon
+          result="xlog/.test/default/intermediates/test/coverage_data/test_result.txt"
+          test -f "$result"
+          grep -q "^Tests run:" "$result"
+          if grep -Eq "Failure: [1-9]|Error: [1-9]" "$result"; then
+            exit 1
+          fi
+          grep "^Tests run:" "$result" | tail -1
+
+      - name: Build release HAR
+        run: >-
+          hvigorw --mode module
+          -p module=xlog@default
+          -p product=default
+          -p buildMode=release
+          -p debuggable=false
+          assembleHar
+          --no-daemon
+
+      - name: Upload HAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlog-har
+          path: xlog/build/default/outputs/default/xlog.har
+          if-no-files-found: error
