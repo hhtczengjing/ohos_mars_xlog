@@ -1,0 +1,64 @@
+From fb627e913810a0e1979039f9e434568bb9b6dd26 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 19:55:14 +0800
+Subject: [PATCH 06/14] support log messages larger than 16KiB
+
+---
+ mars/xlog/src/appender.cc | 26 ++++++++++++++++++++------
+ 1 file changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index fc0e80a3..4dd89ec9 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -978,9 +978,22 @@ void XloggerAppender::__AsyncLogThread() {
+     }
+ }
+ 
++static size_t __GetLogFormatBufferSize(const char* _log) {
++    size_t buffer_size = 16 * 1024;
++    if (nullptr != _log) {
++        // log_formater caps the body at 0xFFFF; leave room for the header and newline.
++        size_t required = strnlen(_log, 0xFFFF) + 1024;
++        if (required > buffer_size) {
++            buffer_size = required;
++        }
++    }
++    return buffer_size;
++}
++
+ void XloggerAppender::__WriteSync(const XLoggerInfo* _info, const char* _log) {
+-    char temp[16 * 1024] = {0};  // tell perry,ray if you want modify size.
+-    PtrBuffer log(temp, 0, sizeof(temp));
++    size_t buffer_size = __GetLogFormatBufferSize(_log);
++    std::unique_ptr<char[]> temp(new char[buffer_size]());
++    PtrBuffer log(temp.get(), 0, buffer_size);
+     log_formater(_info, _log, log);
+ 
+     AutoBuffer tmp_buff;
+@@ -991,8 +1004,9 @@ void XloggerAppender::__WriteSync(const XLoggerInfo* _info, const char* _log) {
+ }
+ 
+ void XloggerAppender::__WriteAsync(const XLoggerInfo* _info, const char* _log) {
+-    char temp[16 * 1024] = {0};  // tell perry,ray if you want modify size.
+-    PtrBuffer log_buff(temp, 0, sizeof(temp));
++    size_t buffer_size = __GetLogFormatBufferSize(_log);
++    std::unique_ptr<char[]> temp(new char[buffer_size]());
++    PtrBuffer log_buff(temp.get(), 0, buffer_size);
+     log_formater(_info, _log, log_buff);
+ 
+     ScopedLock lock(mutex_buffer_async_);
+@@ -1000,8 +1014,8 @@ void XloggerAppender::__WriteAsync(const XLoggerInfo* _info, const char* _log) {
+         return;
+ 
+     if (log_buff_->GetData().Length() >= kBufferBlockLength * 4 / 5) {
+-        int ret = snprintf(temp,
+-                           sizeof(temp),
++        int ret = snprintf(temp.get(),
++                           buffer_size,
+                            "[F][ sg_buffer_async.Length() >= BUFFER_BLOCK_LENTH*4/5, len: %d\n",
+                            (int)log_buff_->GetData().Length());
+         log_buff.Length(ret, ret);
+-- 
+2.39.5 (Apple Git-154)
+

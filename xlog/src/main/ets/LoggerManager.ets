@@ -3,6 +3,7 @@ import { LogLevel, LogMode } from "./Types";
 import process from "@ohos.process";
 import { HiLogClient } from "./client/impl/HiLogClient";
 import { ILoggerClient } from "./client/ILoggerClient";
+import { LogText } from "./LogText";
 
 export class LoggerManager {
   private static readonly cacheDays: number = 0;
@@ -10,8 +11,6 @@ export class LoggerManager {
   private static cacheDir: string = '';
   private static pubKey = '';
   private static consoleLog: boolean = false;
-  private static maxFileSize = 50 * 1024 * 1024;
-  private static maxAliveTime = 7 * 24 * 60 * 60;
   private static sharedLogger: ILoggerClient = new HiLogClient();
 
   static getConsoleLogOpen(): boolean {
@@ -52,19 +51,18 @@ export class LoggerManager {
 
   static setMaxFileSize(maxFileSize: number) {
     if (LoggerManager.sharedLogger) {
-      LoggerManager.maxFileSize = maxFileSize;
       LoggerManager.sharedLogger.setMaxFileSize(0, maxFileSize);
     }
   }
 
   static setMaxAliveTime(maxAliveTime: number) {
     if (LoggerManager.sharedLogger) {
-      LoggerManager.maxAliveTime = maxAliveTime;
       LoggerManager.sharedLogger.setMaxAliveTime(0, maxAliveTime);
     }
   }
 
-  public static appenderOpen(level: LogLevel, mode: LogMode, logDir: string, namePrefix: string) {
+  public static appenderOpen(level: LogLevel, mode: LogMode, logDir: string, namePrefix: string,
+    maxFileSize: number, maxAliveTime: number, consoleLog: boolean): number {
     if (LoggerManager.sharedLogger) {
       const config = new LogConfig();
       config.level = level;
@@ -74,19 +72,21 @@ export class LoggerManager {
       config.pubKey = LoggerManager.pubKey;
       config.cacheDir = LoggerManager.cacheDir;
       config.cacheDays = LoggerManager.cacheDays;
-      LoggerManager.sharedLogger.appenderOpen(config);
+      return LoggerManager.sharedLogger.appenderOpen(config, maxFileSize, maxAliveTime, consoleLog);
     }
+    return 0;
   }
 
-  static appenderClose() {
+  static appenderClose(ownerToken: number): boolean {
     if (LoggerManager.sharedLogger) {
-      LoggerManager.sharedLogger.appenderClose();
+      return LoggerManager.sharedLogger.appenderClose(ownerToken);
     }
+    return false;
   }
 
   public static appenderFlush(): void {
     if (LoggerManager.sharedLogger) {
-      LoggerManager.sharedLogger.appenderFlush(0, false);
+      LoggerManager.sharedLogger.appenderFlush(0, true);
     }
   }
 
@@ -119,50 +119,51 @@ export class LoggerManager {
   static f(tag: string, message: string) {
     const instance = LoggerManager.sharedLogger;
     if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_FATAL) {
-      instance.printFatal(0, tag, "", "", 0, process.pid, process.tid, process.pid, message);
+      instance.printFatal(0, tag, "", "", 0, process.pid, process.tid, process.pid, LogText.limitMessage(message));
     }
   }
 
   static e(tag: string, message: string) {
     const instance = LoggerManager.sharedLogger;
     if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_ERROR) {
-      instance.printError(0, tag, "", "", 0, process.pid, process.tid, process.pid, message);
+      instance.printError(0, tag, "", "", 0, process.pid, process.tid, process.pid, LogText.limitMessage(message));
     }
   }
 
   static w(tag: string, message: string) {
     const instance = LoggerManager.sharedLogger;
     if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_WARNING) {
-      instance.printWarn(0, tag, "", "", 0, process.pid, process.tid, process.pid, message);
+      instance.printWarn(0, tag, "", "", 0, process.pid, process.tid, process.pid, LogText.limitMessage(message));
     }
   }
 
   static i(tag: string, message: string) {
     const instance = LoggerManager.sharedLogger;
     if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_INFO) {
-      instance.printInfo(0, tag, "", "", 0, process.pid, process.tid, process.pid, message);
+      instance.printInfo(0, tag, "", "", 0, process.pid, process.tid, process.pid, LogText.limitMessage(message));
     }
   }
 
   static d(tag: string, message: string) {
     const instance = LoggerManager.sharedLogger;
     if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_DEBUG) {
-      instance.printDebug(0, tag, "", "", 0, process.pid, process.tid, process.pid, message);
+      instance.printDebug(0, tag, "", "", 0, process.pid, process.tid, process.pid, LogText.limitMessage(message));
     }
   }
 
   static v(tag: string, message: string) {
     const instance = LoggerManager.sharedLogger;
     if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_VERBOSE) {
-      instance.printVerbose(0, tag, "", "", 0, process.pid, process.tid, process.pid, message);
+      instance.printVerbose(0, tag, "", "", 0, process.pid, process.tid, process.pid, LogText.limitMessage(message));
     }
   }
 
-  static printErrStackTrace(tag: string, error: Error, message: string) {
+  static printErrStackTrace(tag: string, error: Error | null | undefined, message: string) {
     const instance = LoggerManager.sharedLogger;
-    if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_ERROR) {
-      const i27 = error.name + '\n' + error.message + '\n' + error.stack ? error.stack : "";
-      instance.printFatal(0, tag, "", "", 0, process.pid, process.tid, process.pid, message + '\n' + i27);
+    if (instance && LoggerManager.getLogLevel() <= LogLevel.LEVEL_FATAL) {
+      const formattedError = LogText.formatError(error);
+      instance.printFatal(0, tag, "", "", 0, process.pid, process.tid, process.pid,
+        LogText.limitMessageWithSuffix(message, formattedError));
     }
   }
 }

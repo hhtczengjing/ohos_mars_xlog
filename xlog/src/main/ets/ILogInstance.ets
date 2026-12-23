@@ -57,7 +57,7 @@ export interface ILogInstance {
    * @param error 错误信息
    * @param message 日志内容
    */
-  printErrStackTrace(tag: string, error: Error, message: string): void;
+  printErrStackTrace(tag: string, error: Error | null | undefined, message: string): void;
 
   appenderFlush(): void;
 

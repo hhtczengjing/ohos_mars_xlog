@@ -1,11 +1,20 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { RetentionScenario } from '../demo/RetentionScenario';
+import { RestartScenario } from '../demo/RestartScenario';
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     hilog.info(0x0000, 'testTag', '%{public}s', 'Ability onCreate');
+    const testMode = want.parameters?.['testMode'] as string;
+    const runId = want.parameters?.['runId'] as string;
+    if (testMode === 'retention') {
+      RetentionScenario.run(this.context.filesDir, runId);
+    } else if (testMode === 'restartA' || testMode === 'restartB') {
+      RestartScenario.run(this.context.filesDir, runId, testMode === 'restartA' ? 'A' : 'B');
+    }
   }
 
   onDestroy(): void {

@@ -1,0 +1,341 @@
+From 3e780ee799ea92e42194e36a36a6a695dc013a8e Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Wed, 23 Dec 2026 09:52:41 +0800
+Subject: [PATCH 13/14] guard default appender ownership and writer lifetime
+
+---
+ mars/xlog/appender.h      |   4 +
+ mars/xlog/src/appender.cc | 151 ++++++++++++++++++++++++++++++--------
+ 2 files changed, 123 insertions(+), 32 deletions(-)
+
+diff --git a/mars/xlog/appender.h b/mars/xlog/appender.h
+index 92988a65..db29eb7b 100644
+--- a/mars/xlog/appender.h
++++ b/mars/xlog/appender.h
+@@ -83,11 +83,13 @@ void appender_flush();
+ void appender_flush_sync();
+ void appender_close();
+ void appender_setmode(TAppenderMode _mode);
++bool appender_setmode_owner(uint64_t _owner_token, TAppenderMode _mode);
+ bool appender_getfilepath_from_timespan(int _timespan, const char* _prefix, std::vector<std::string>& _filepath_vec);
+ bool appender_make_logfile_name(int _timespan, const char* _prefix, std::vector<std::string>& _filepath_vec);
+ bool appender_get_current_log_path(char* _log_path, unsigned int _len);
+ bool appender_get_current_log_cache_path(char* _logPath, unsigned int _len);
+ void appender_set_console_log(bool _is_open);
++bool appender_set_console_log_owner(uint64_t _owner_token, bool _is_open);
+ 
+ #ifdef __APPLE__
+ void appender_set_console_fun(TConsoleFun _fun);
+@@ -98,6 +100,7 @@ void appender_set_console_fun(TConsoleFun _fun);
+  * @param _max_byte_size    Max byte size of single log file, default is 0, meaning do not split.
+  */
+ void appender_set_max_file_size(uint64_t _max_byte_size);
++bool appender_set_max_file_size_owner(uint64_t _owner_token, uint64_t _max_byte_size);
+ 
+ /*
+  * By default, all logs lives 10 days at most.
+@@ -105,6 +108,7 @@ void appender_set_max_file_size(uint64_t _max_byte_size);
+  * @param _max_time    Max alive duration of a single log file in seconds, default is 10 days
+  */
+ void appender_set_max_alive_duration(long _max_time);
++bool appender_set_max_alive_duration_owner(uint64_t _owner_token, long _max_time);
+ 
+ void appender_oneshot_flush(const XLogConfig& _config, TFileIOAction* _result);
+ 
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index 77c85590..1e7a3353 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -52,6 +52,8 @@
+ #include <zlib.h>
+ 
+ #include <algorithm>
++#include <atomic>
++#include <sched.h>
+ #include <string>
+ 
+ #include "boost/bind.hpp"
+@@ -1291,27 +1293,50 @@ void XloggerAppender::TreatMappingAsFileAndFlush(TFileIOAction* _result) {
+ }
+ 
+ ////////////////////////////////////////////////////////////////////////////////////
+-static XloggerAppender* sg_default_appender = nullptr;
+-static bool sg_release_guard = true;
++static std::atomic<XloggerAppender*> sg_default_appender(nullptr);
++static std::atomic<bool> sg_release_guard(true);
++static std::atomic<int> sg_active_writers(0);
+ static bool sg_default_console_log_open = false;
+ static Mutex sg_mutex;
+ static uint64_t sg_max_byte_size = 0;
+ static long sg_max_alive_time = 0;
+ static uint64_t sg_owner_token = 0;
++static bool sg_appender_installed = false;
+ static std::atomic<uint64_t> sg_next_owner_token(1);
++
++static void appender_wait_for_writers() {
++    while (sg_active_writers.load(std::memory_order_acquire) != 0) {
++        sched_yield();
++    }
++}
++
+ void xlogger_appender(const XLoggerInfo* _info, const char* _log) {
+-    if (sg_release_guard) {
++    if (sg_release_guard.load(std::memory_order_acquire)) {
++        return;
++    }
++
++    sg_active_writers.fetch_add(1, std::memory_order_acq_rel);
++    if (sg_release_guard.load(std::memory_order_acquire)) {
++        sg_active_writers.fetch_sub(1, std::memory_order_release);
+         return;
+     }
+-    sg_default_appender->Write(_info, _log);
++
++    XloggerAppender* appender = sg_default_appender.load(std::memory_order_acquire);
++    if (nullptr != appender) {
++        appender->Write(_info, _log);
++    }
++    sg_active_writers.fetch_sub(1, std::memory_order_release);
+ }
+ 
+ static void appender_release_default_appender() {
+-    if (sg_release_guard) {
++    if (sg_release_guard.exchange(true, std::memory_order_acq_rel)) {
+         return;
+     }
+-    sg_release_guard = true;
+-    sg_default_appender->Close();
++    XloggerAppender* appender = sg_default_appender.exchange(nullptr, std::memory_order_acq_rel);
++    appender_wait_for_writers();
++    if (nullptr != appender) {
++        appender->Close();
++    }
+     //  本函数只会在 exit 的时候调用，所以干脆不释放对象了，防止多线程导致的 crash
+     // XloggerAppender::Release(sg_default_appender);
+ }
+@@ -1324,25 +1349,23 @@ uint64_t appender_open_with_options(const XLogConfig& _config,
+     ScopedLock lock(sg_mutex);
+ 
+     if (nullptr != sg_default_appender || !sg_release_guard) {
+-        if (nullptr != sg_default_appender) {
+-            sg_default_appender->WriteTips2File("appender has already been opened. _dir:%s _nameprefix:%s",
+-                                                _config.logdir_.c_str(),
+-                                                _config.nameprefix_.c_str());
+-        }
+         return 0;
+     }
+ 
+     sg_default_appender = XloggerAppender::NewInstance(_config, _max_file_size);
+-    sg_default_appender->SetConsoleLog(_console_log_open);
++    sg_default_appender.load()->SetConsoleLog(_console_log_open);
+     if (_max_alive_time > 0) {
+-        sg_default_appender->SetMaxAliveDuration(_max_alive_time);
++        sg_default_appender.load()->SetMaxAliveDuration(_max_alive_time);
+     }
+     sg_owner_token = sg_next_owner_token.fetch_add(1);
+     if (0 == sg_owner_token) {
+         sg_owner_token = sg_next_owner_token.fetch_add(1);
+     }
+     sg_release_guard = false;
+-    xlogger_SetAppender(&xlogger_appender);
++    if (!sg_appender_installed) {
++        xlogger_SetAppender(&xlogger_appender);
++        sg_appender_installed = true;
++    }
+     BOOT_RUN_EXIT(appender_release_default_appender);
+     return sg_owner_token;
+ }
+@@ -1352,17 +1375,19 @@ void appender_open(const XLogConfig& _config) {
+ }
+ 
+ void appender_flush() {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_default_appender->Flush();
++    sg_default_appender.load()->Flush();
+ }
+ 
+ void appender_flush_sync() {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_default_appender->FlushSync();
++    sg_default_appender.load()->FlushSync();
+ }
+ 
+ bool appender_close_owner(uint64_t _owner_token) {
+@@ -1370,10 +1395,13 @@ bool appender_close_owner(uint64_t _owner_token) {
+     if (sg_release_guard || 0 == _owner_token || _owner_token != sg_owner_token) {
+         return false;
+     }
+-    sg_release_guard = true;
+     sg_owner_token = 0;
+-    XloggerAppender::DelayRelease(sg_default_appender);
+-    sg_default_appender = nullptr;
++    sg_release_guard.store(true, std::memory_order_release);
++    XloggerAppender* appender = sg_default_appender.exchange(nullptr, std::memory_order_acq_rel);
++    appender_wait_for_writers();
++    if (nullptr != appender) {
++        XloggerAppender::DelayRelease(appender);
++    }
+     return true;
+ }
+ 
+@@ -1382,69 +1410,127 @@ void appender_close() {
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_release_guard = true;
+     sg_owner_token = 0;
+-    XloggerAppender::DelayRelease(sg_default_appender);
+-    sg_default_appender = nullptr;
++    sg_release_guard.store(true, std::memory_order_release);
++    XloggerAppender* appender = sg_default_appender.exchange(nullptr, std::memory_order_acq_rel);
++    appender_wait_for_writers();
++    if (nullptr != appender) {
++        XloggerAppender::DelayRelease(appender);
++    }
+ }
+ 
+ void appender_setmode(TAppenderMode _mode) {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_default_appender->SetMode(_mode);
++    sg_default_appender.load()->SetMode(_mode);
++}
++
++bool appender_setmode_owner(uint64_t _owner_token, TAppenderMode _mode) {
++    ScopedLock lock(sg_mutex);
++    if (!sg_release_guard && _owner_token != sg_owner_token) {
++        return false;
++    }
++    if (!sg_release_guard) {
++        sg_default_appender.load()->SetMode(_mode);
++    }
++    return true;
+ }
+ 
+ bool appender_get_current_log_path(char* _log_path, unsigned int _len) {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return false;
+     }
+-    return sg_default_appender->GetCurrentLogPath(_log_path, _len);
++    return sg_default_appender.load()->GetCurrentLogPath(_log_path, _len);
+ }
+ 
+ bool appender_get_current_log_cache_path(char* _logPath, unsigned int _len) {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return false;
+     }
+-    return sg_default_appender->GetCurrentLogCachePath(_logPath, _len);
++    return sg_default_appender.load()->GetCurrentLogCachePath(_logPath, _len);
+ }
+ 
+ void appender_set_console_log(bool _is_open) {
++    ScopedLock lock(sg_mutex);
+     sg_default_console_log_open = _is_open;
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_default_appender->SetConsoleLog(_is_open);
++    sg_default_appender.load()->SetConsoleLog(_is_open);
++}
++
++bool appender_set_console_log_owner(uint64_t _owner_token, bool _is_open) {
++    ScopedLock lock(sg_mutex);
++    if (!sg_release_guard && _owner_token != sg_owner_token) {
++        return false;
++    }
++    sg_default_console_log_open = _is_open;
++    if (!sg_release_guard) {
++        sg_default_appender.load()->SetConsoleLog(_is_open);
++    }
++    return true;
+ }
+ 
+ void appender_set_max_file_size(uint64_t _max_byte_size) {
++    ScopedLock lock(sg_mutex);
+     sg_max_byte_size = _max_byte_size;
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_default_appender->SetMaxFileSize(_max_byte_size);
++    sg_default_appender.load()->SetMaxFileSize(_max_byte_size);
++}
++
++bool appender_set_max_file_size_owner(uint64_t _owner_token, uint64_t _max_byte_size) {
++    ScopedLock lock(sg_mutex);
++    if (!sg_release_guard && _owner_token != sg_owner_token) {
++        return false;
++    }
++    sg_max_byte_size = _max_byte_size;
++    if (!sg_release_guard) {
++        sg_default_appender.load()->SetMaxFileSize(_max_byte_size);
++    }
++    return true;
+ }
+ 
+ void appender_set_max_alive_duration(long _max_time) {
++    ScopedLock lock(sg_mutex);
+     sg_max_alive_time = _max_time;
+     if (sg_release_guard) {
+         return;
+     }
+-    sg_default_appender->SetMaxAliveDuration(_max_time);
++    sg_default_appender.load()->SetMaxAliveDuration(_max_time);
++}
++
++bool appender_set_max_alive_duration_owner(uint64_t _owner_token, long _max_time) {
++    ScopedLock lock(sg_mutex);
++    if (!sg_release_guard && _owner_token != sg_owner_token) {
++        return false;
++    }
++    sg_max_alive_time = _max_time;
++    if (!sg_release_guard) {
++        sg_default_appender.load()->SetMaxAliveDuration(_max_time);
++    }
++    return true;
+ }
+ 
+ bool appender_getfilepath_from_timespan(int _timespan, const char* _prefix, std::vector<std::string>& _filepath_vec) {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return false;
+     }
+-    return sg_default_appender->GetfilepathFromTimespan(_timespan, _prefix, _filepath_vec);
++    return sg_default_appender.load()->GetfilepathFromTimespan(_timespan, _prefix, _filepath_vec);
+ }
+ 
+ bool appender_make_logfile_name(int _timespan, const char* _prefix, std::vector<std::string>& _filepath_vec) {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return false;
+     }
+-    return sg_default_appender->MakeLogfileName(_timespan, _prefix, _filepath_vec);
++    return sg_default_appender.load()->MakeLogfileName(_timespan, _prefix, _filepath_vec);
+ }
+ 
+ void appender_oneshot_flush(const XLogConfig& _config, TFileIOAction* _result) {
+@@ -1460,10 +1546,11 @@ void appender_oneshot_flush(const XLogConfig& _config, TFileIOAction* _result) {
+ using namespace mars::xlog;
+ 
+ const char* xlogger_dump(const void* _dumpbuffer, size_t _len) {
++    ScopedLock lock(sg_mutex);
+     if (sg_release_guard) {
+         return "";
+     }
+-    return sg_default_appender->Dump(_dumpbuffer, _len);
++    return sg_default_appender.load()->Dump(_dumpbuffer, _len);
+ }
+ 
+ const char* xlogger_memory_dump(const void* _dumpbuffer, size_t _len) {
+-- 
+2.39.5 (Apple Git-154)
+

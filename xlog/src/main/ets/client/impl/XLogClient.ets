@@ -52,12 +52,13 @@ export class XLogClient implements ILoggerClient {
     xlog.releaseXlogInstance(namePrefix);
   }
 
-  appenderOpen(xlogConfig: LogConfig): void {
-    xlog.appenderOpen(xlogConfig);
+  appenderOpen(xlogConfig: LogConfig, maxFileSize: number, maxAliveTime: number,
+    consoleLog: boolean): number {
+    return xlog.appenderOpen(xlogConfig, maxFileSize, maxAliveTime, consoleLog);
   }
 
-  appenderClose(): void {
-    xlog.appenderClose();
+  appenderClose(ownerToken: number): boolean {
+    return xlog.appenderClose(ownerToken);
   }
 
   appenderFlush(logInstancePtr: number, isSync: boolean): void {

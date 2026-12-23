@@ -1,0 +1,45 @@
+From d1d19e8567d1e2d6916a391a095dcb8c3074c6b8 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Wed, 23 Dec 2026 10:11:12 +0800
+Subject: [PATCH 14/14] authorize default log level setter by owner
+
+---
+ mars/xlog/appender.h      | 1 +
+ mars/xlog/src/appender.cc | 9 +++++++++
+ 2 files changed, 10 insertions(+)
+
+diff --git a/mars/xlog/appender.h b/mars/xlog/appender.h
+index db29eb7b..b3a54d4e 100644
+--- a/mars/xlog/appender.h
++++ b/mars/xlog/appender.h
+@@ -84,6 +84,7 @@ void appender_flush_sync();
+ void appender_close();
+ void appender_setmode(TAppenderMode _mode);
+ bool appender_setmode_owner(uint64_t _owner_token, TAppenderMode _mode);
++bool appender_set_level_owner(uint64_t _owner_token, int _level);
+ bool appender_getfilepath_from_timespan(int _timespan, const char* _prefix, std::vector<std::string>& _filepath_vec);
+ bool appender_make_logfile_name(int _timespan, const char* _prefix, std::vector<std::string>& _filepath_vec);
+ bool appender_get_current_log_path(char* _log_path, unsigned int _len);
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index 1e7a3353..4dcfe196 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -1427,6 +1427,15 @@ void appender_setmode(TAppenderMode _mode) {
+     sg_default_appender.load()->SetMode(_mode);
+ }
+ 
++bool appender_set_level_owner(uint64_t _owner_token, int _level) {
++    ScopedLock lock(sg_mutex);
++    if (!sg_release_guard && _owner_token != sg_owner_token) {
++        return false;
++    }
++    xlogger_SetLevel(static_cast<TLogLevel>(_level));
++    return true;
++}
++
+ bool appender_setmode_owner(uint64_t _owner_token, TAppenderMode _mode) {
+     ScopedLock lock(sg_mutex);
+     if (!sg_release_guard && _owner_token != sg_owner_token) {
+-- 
+2.39.5 (Apple Git-154)
+

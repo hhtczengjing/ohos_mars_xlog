@@ -26,9 +26,10 @@ export interface ILoggerClient {
 
   releaseXlogInstance(namePrefix: string): void;
 
-  appenderOpen(xlogConfig: LogConfig): void;
+  appenderOpen(xlogConfig: LogConfig, maxFileSize: number, maxAliveTime: number,
+    consoleLog: boolean): number;
 
-  appenderClose(): void;
+  appenderClose(ownerToken: number): boolean;
 
   appenderFlush(logInstancePtr: number, isSync: boolean): void;
 

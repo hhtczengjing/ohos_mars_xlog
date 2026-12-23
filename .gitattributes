@@ -1,0 +1,3 @@
+# git format-patch uses the RFC signature separator "-- " and preserves
+# whitespace from the upstream diff, so patch files are not checked as source.
+patches/mars/*.patch -whitespace

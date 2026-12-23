@@ -1,0 +1,28 @@
+From 7c26a1fd30361a107ac71094aea8dcf0506c35d7 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 22:42:00 +0800
+Subject: [PATCH 10/14] clamp formatted header length for long tags
+
+---
+ mars/xlog/src/formater.cc | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/mars/xlog/src/formater.cc b/mars/xlog/src/formater.cc
+index 2f7a3f97..8408a271 100644
+--- a/mars/xlog/src/formater.cc
++++ b/mars/xlog/src/formater.cc
+@@ -143,6 +143,11 @@ void log_formater(const XLoggerInfo* _info, const char* _logbody, PtrBuffer& _lo
+                            strFuncName);
+ 
+         assert(0 <= ret);
++        // snprintf reports the length it would have written, but its buffer is capped at 1024.
++        // Do not advance PtrBuffer past the bytes actually initialized when tag/filename is long.
++        if (ret >= 1024) {
++            ret = 1023;
++        }
+         _log.Length(_log.Pos() + ret, _log.Length() + ret);
+         //      memcpy((char*)_log.PosPtr() + 1, "\0", 1);
+ 
+-- 
+2.39.5 (Apple Git-154)
+

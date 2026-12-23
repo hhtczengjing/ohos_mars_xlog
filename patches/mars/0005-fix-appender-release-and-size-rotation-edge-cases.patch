@@ -1,0 +1,71 @@
+From 8e3598cb83707c7a07c98b0f0575bf7f00c5bfbc Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 17:24:11 +0800
+Subject: [PATCH 05/14] fix appender release and size rotation edge cases
+
+---
+ mars/xlog/src/appender.cc | 19 ++++++++++++++++---
+ 1 file changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index 3b61ea51..fc0e80a3 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -29,6 +29,7 @@
+ #endif
+ 
+ #include <stdio.h>
++#include <sys/stat.h>
+ 
+ #include "mars/xlog/appender.h"
+ 
+@@ -745,15 +746,28 @@ bool XloggerAppender::__OpenLogFile(const std::string& _log_dir) {
+     struct timeval tv;
+     gettimeofday(&tv, nullptr);
+ 
++    bool size_reached = false;
+     if (nullptr != logfile_) {
+         time_t sec = tv.tv_sec;
+         tm tcur = *localtime((const time_t*)&sec);
+         tm filetm = *localtime(&openfiletime_);
+ 
+         if (filetm.tm_year == tcur.tm_year && filetm.tm_mon == tcur.tm_mon && filetm.tm_mday == tcur.tm_mday) {
+-            bool size_reached = false;
+             if (max_file_size_ > 0) {
+                 long file_pos = ftell(logfile_);
++                if (file_pos < 0) {
++#ifdef _WIN32
++                    struct _stat file_stat;
++                    if (_fstat(_fileno(logfile_), &file_stat) == 0) {
++                        file_pos = static_cast<long>(file_stat.st_size);
++                    }
++#else
++                    struct stat file_stat;
++                    if (fstat(fileno(logfile_), &file_stat) == 0) {
++                        file_pos = static_cast<long>(file_stat.st_size);
++                    }
++#endif
++                }
+                 size_reached = file_pos >= 0 && static_cast<uint64_t>(file_pos) >= max_file_size_;
+             }
+             if (!size_reached) {
+@@ -774,7 +788,7 @@ bool XloggerAppender::__OpenLogFile(const std::string& _log_dir) {
+     char logfilepath[1024] = {0};
+     __MakeLogFileName(tv, _log_dir, config_.nameprefix_.c_str(), LOG_EXT, logfilepath, 1024);
+ 
+-    if (now_time < last_time_) {
++    if (now_time < last_time_ && !size_reached) {
+         logfile_ = fopen(last_file_path_, "ab");
+ 
+         if (nullptr == logfile_) {
+@@ -1331,7 +1345,6 @@ void appender_close() {
+         return;
+     }
+     sg_release_guard = true;
+-    sg_default_appender->Close();
+     XloggerAppender::DelayRelease(sg_default_appender);
+     sg_default_appender = nullptr;
+ }
+-- 
+2.39.5 (Apple Git-154)
+

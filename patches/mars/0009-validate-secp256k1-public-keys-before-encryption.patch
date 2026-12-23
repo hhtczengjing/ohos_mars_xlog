@@ -1,0 +1,69 @@
+From 7ec1ce1a4ed0ebc6354ef3ab88bc65ac35b0dfb2 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 22:36:35 +0800
+Subject: [PATCH 09/14] validate secp256k1 public keys before encryption
+
+---
+ mars/xlog/crypt/log_crypt.cc | 24 ++++++++++++++++++++++++
+ mars/xlog/crypt/log_crypt.h  |  3 +++
+ 2 files changed, 27 insertions(+)
+
+diff --git a/mars/xlog/crypt/log_crypt.cc b/mars/xlog/crypt/log_crypt.cc
+index 31c4474d..e85237ed 100644
+--- a/mars/xlog/crypt/log_crypt.cc
++++ b/mars/xlog/crypt/log_crypt.cc
+@@ -41,6 +41,27 @@ namespace xlog {
+ 
+ const static int TEA_BLOCK_LEN = 8;
+ 
++static bool Hex2Buffer(const char* _str, size_t _len, unsigned char* _buffer);
++
++bool XlogValidatePubKey(const char* _pubkey) {
++    if (nullptr == _pubkey || '\0' == _pubkey[0]) {
++        return true;
++    }
++#ifndef XLOG_NO_CRYPT
++    const static size_t PUB_KEY_LEN = 64;
++    if (PUB_KEY_LEN * 2 != strnlen(_pubkey, 256)) {
++        return false;
++    }
++    unsigned char public_key[PUB_KEY_LEN] = {0};
++    if (!Hex2Buffer(_pubkey, PUB_KEY_LEN * 2, public_key)) {
++        return false;
++    }
++    return 1 == uECC_valid_public_key(public_key, uECC_secp256k1());
++#else
++    return false;
++#endif
++}
++
+ static void __TeaEncrypt(uint32_t* v, uint32_t* k) {
+     uint32_t v0 = v[0], v1 = v[1], sum = 0, i;
+     const static uint32_t delta = 0x9e3779b9;
+@@ -105,6 +126,9 @@ LogCrypt::LogCrypt(const char* _pubkey) : seq_(0), is_crypt_(false) {
+     if (!Hex2Buffer(_pubkey, PUB_KEY_LEN * 2, svr_pubkey)) {
+         return;
+     }
++    if (!uECC_valid_public_key(svr_pubkey, uECC_secp256k1())) {
++        return;
++    }
+ 
+     uint8_t client_pri[32] = {0};
+     if (0 == uECC_make_key((uint8_t*)client_pubkey_, client_pri, uECC_secp256k1())) {
+diff --git a/mars/xlog/crypt/log_crypt.h b/mars/xlog/crypt/log_crypt.h
+index df4a61bf..75d9a086 100644
+--- a/mars/xlog/crypt/log_crypt.h
++++ b/mars/xlog/crypt/log_crypt.h
+@@ -29,6 +29,9 @@
+ namespace mars {
+ namespace xlog {
+ 
++// Empty key means no encryption. Non-empty keys must be a valid secp256k1 public key (x || y).
++bool XlogValidatePubKey(const char* _pubkey);
++
+ class LogCrypt {
+  public:
+     LogCrypt(const char* _pubkey);
+-- 
+2.39.5 (Apple Git-154)
+

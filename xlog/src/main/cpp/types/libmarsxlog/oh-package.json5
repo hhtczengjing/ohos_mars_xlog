@@ -1,6 +1,6 @@
 {
   "name": "libmarsxlog.so",
   "types": "./index.d.ts",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Please describe the basic information."
 }

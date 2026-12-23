@@ -1,0 +1,27 @@
+From 4f72161b6b3a03f7dbb4ae05451adc70a99ae6d8 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Tue, 22 Dec 2026 20:55:02 +0800
+Subject: [PATCH 08/14] flush stdio buffer for sync appender
+
+---
+ mars/xlog/src/appender.cc | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index 0702d605..e3bae18e 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -237,6 +237,10 @@ void XloggerAppender::Flush() {
+ 
+ void XloggerAppender::FlushSync() {
+     if (kAppenderSync == config_.mode_) {
++        ScopedLock file_lock(mutex_log_file_);
++        if (nullptr != logfile_) {
++            fflush(logfile_);
++        }
+         return;
+     }
+ 
+-- 
+2.39.5 (Apple Git-154)
+

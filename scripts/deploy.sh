@@ -22,9 +22,9 @@ rm -rf $PROJECT_PATH/xlog/oh_modules
 rm -rf $PROJECT_PATH/xlog/build
 
 ohpm config set registry https://ohpm.openharmony.cn/ohpm/
-ohpm config set strict_ssl false
+ohpm config set strict_ssl true
 ohpm clean
-ohpm install --registry https://ohpm.openharmony.cn/ohpm/ --strict_ssl false --all
+ohpm install --registry https://ohpm.openharmony.cn/ohpm/ --all
 
 hvigorw -p product=default clean --no-daemon
 

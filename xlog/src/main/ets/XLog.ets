@@ -1,44 +1,105 @@
 import { LoggerManager } from "./LoggerManager";
 import { XLogBuilder } from "./XLogBuilder";
-import { LogLevel, LogMode } from "./Types";
+import { LogLevel } from "./Types";
 import process from "@ohos.process";
 import { XLogClient } from "./client/impl/XLogClient";
+import { HiLogClient } from "./client/impl/HiLogClient";
+import { ILoggerClient } from "./client/ILoggerClient";
+import { XLogConfigValidator } from "./XLogConfigValidator";
+import { fileIo } from "@kit.CoreFileKit";
 
 export class XLog {
-  private static initialed: boolean = false;
+  private static ownerToken: number = 0;
   private static readonly TAG: string = 'XLog';
 
-  public static init(builder: XLogBuilder): void {
-    if (XLog.initialed) {
-      LoggerManager.getLogger().printWarn(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "XLog has already initted!");
-      return;
+  public static init(builder: XLogBuilder): boolean {
+    if (XLog.ownerToken > 0) {
+      LoggerManager.w(XLog.TAG, "XLog has already initted!");
+      return true;
     }
 
-    if (!builder) {
-      LoggerManager.getLogger().printError(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "Failed to init XLog, builder is null or undefined.");
-      return;
+    const validationError = XLogConfigValidator.validate(builder);
+    if (validationError.length > 0) {
+      XLog.logInitError("Failed to init XLog, " + validationError);
+      return false;
     }
 
-    if (builder.logLevel < LogLevel.LEVEL_ALL || builder.logLevel > LogLevel.LEVEL_NONE) {
-      LoggerManager.getLogger().printError(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "Failed to init XLog, log level is invalid.");
-      return;
+    const dirError = XLog.prepareLogDir(builder.logDir);
+    if (dirError.length > 0) {
+      XLog.logInitError(dirError);
+      return false;
     }
 
-    if (builder.mode != LogMode.Async && builder.mode != LogMode.Sync) {
-      LoggerManager.getLogger().printError(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "Failed to init XLog, log mode is invalid.");
-      return;
+    const previousLogger: ILoggerClient = LoggerManager.getLogger();
+    let openAttempted: boolean = false;
+    let stage: string = 'createClient';
+
+    try {
+      const xlog = new XLogClient();
+      stage = 'setLogger';
+      LoggerManager.setLogger(xlog);
+      stage = 'setPubKey';
+      LoggerManager.setPubKey(builder.pubKey);
+      openAttempted = true;
+      stage = 'appenderOpen';
+      const ownerToken = LoggerManager.appenderOpen(builder.logLevel, builder.mode, builder.logDir,
+        builder.namePrefix, builder.maxFileSize, builder.maxAliveTime, builder.consoleLog);
+      if (ownerToken <= 0) {
+        throw new Error('another ArkTS runtime already owns the default xlog appender');
+      }
+      XLog.ownerToken = ownerToken;
+      stage = 'setLogDir';
+      LoggerManager.setLogDir(builder.logDir);
+    } catch (error) {
+      if (openAttempted) {
+        try {
+          LoggerManager.appenderClose(XLog.ownerToken);
+        } catch (closeError) {
+          XLog.logInitError("Failed to close appender after init failure: " + (closeError as Error).message);
+        }
+      }
+      LoggerManager.setLogger(previousLogger);
+      XLog.ownerToken = 0;
+      XLog.logInitError("Failed to init XLog at " + stage + ": " + (error as Error).message);
+      return false;
     }
 
-    const xlog = new XLogClient();
-    LoggerManager.setLogger(xlog);
-    LoggerManager.setPubKey(builder.pubKey);
-    LoggerManager.setMaxFileSize(builder.maxFileSize);
-    LoggerManager.setMaxAliveTime(builder.maxAliveTime);
-    LoggerManager.appenderOpen(builder.logLevel, builder.mode, builder.logDir, builder.namePrefix);
-    LoggerManager.setConsoleLogOpen(builder.consoleLog);
-    LoggerManager.setLogDir(builder.logDir);
-    XLog.initialed = true;
-    LoggerManager.getLogger().printInfo(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "Init XLog success!");
+    LoggerManager.i(XLog.TAG, "Init XLog success!");
+    return true;
+  }
+
+  private static prepareLogDir(logDir: string): string {
+    try {
+      let existsAsDirectory = false;
+      try {
+        existsAsDirectory = fileIo.statSync(logDir).isDirectory();
+      } catch (statError) {
+        existsAsDirectory = false;
+      }
+
+      if (!existsAsDirectory) {
+        try {
+          fileIo.mkdirSync(logDir, true);
+        } catch (mkdirError) {
+          // Some implementations report EEXIST for an existing final directory.
+          if (!fileIo.statSync(logDir).isDirectory()) {
+            return "Failed to prepare logDir " + logDir + ": " + (mkdirError as Error).message;
+          }
+        }
+      }
+
+      if (!fileIo.accessSync(logDir, fileIo.AccessModeType.WRITE)) {
+        return "Failed to init XLog, logDir is not writable: " + logDir;
+      }
+      return "";
+    } catch (error) {
+      return "Failed to prepare logDir " + logDir + ": " + (error as Error).message;
+    }
+  }
+
+  private static logInitError(message: string): void {
+    const fallbackLogger = new HiLogClient();
+    fallbackLogger.printError(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, message);
   }
 
   /**
@@ -52,8 +113,16 @@ export class XLog {
    * 关闭日志实例
    */
   static closeLog(): void {
-    LoggerManager.appenderClose();
-    XLog.initialed = false;
+    const previousLevel = LoggerManager.getLogLevel();
+    const ownerToken = XLog.ownerToken;
+    try {
+      LoggerManager.appenderClose(ownerToken);
+    } finally {
+      XLog.ownerToken = 0;
+      const fallbackLogger = new HiLogClient();
+      fallbackLogger.setLogLevel(0, previousLevel);
+      LoggerManager.setLogger(fallbackLogger);
+    }
   }
 
   /**
@@ -69,8 +138,8 @@ export class XLog {
    * @param level 日志等级
    */
   static setLogLevel(level: LogLevel): void {
-    if (level < LogLevel.LEVEL_ALL || level > LogLevel.LEVEL_NONE) {
-      LoggerManager.getLogger().printInfo(0, XLog.TAG, "", "", 0, process.pid, process.tid, process.pid, "Failed to set log level, log level is invalid.");
+    if (!Number.isInteger(level) || level < LogLevel.LEVEL_ALL || level > LogLevel.LEVEL_NONE) {
+      LoggerManager.i(XLog.TAG, "Failed to set log level, log level is invalid.");
       return;
     }
     LoggerManager.setLogLevel(level);
@@ -100,7 +169,7 @@ export class XLog {
     LoggerManager.v(tag, message);
   }
 
-  public static printErrStackTrace(tag: string, error: Error, message: string): void {
+  public static printErrStackTrace(tag: string, error: Error | null | undefined, message: string): void {
     LoggerManager.printErrStackTrace(tag, error, message);
   }
 }

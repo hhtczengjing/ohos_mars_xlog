@@ -2,3 +2,13 @@
 0002-mars-patch-0002-ohos-arm-asm-unified-syntax.patch
 0003-xlog-omit-unused-MD5-code-in-minimal-build.patch
 0004-xlog-rotate-sync-log-when-max-size-reached.patch
+0005-fix-appender-release-and-size-rotation-edge-cases.patch
+0006-support-log-messages-larger-than-16KiB.patch
+0007-add-owner-token-for-default-appender-lifecycle.patch
+0008-flush-stdio-buffer-for-sync-appender.patch
+0009-validate-secp256k1-public-keys-before-encryption.patch
+0010-clamp-formatted-header-length-for-long-tags.patch
+0011-reserve-formatter-overhead-for-long-tags.patch
+0012-unify-exact-size-threshold-rotation.patch
+0013-guard-default-appender-ownership-and-writer-lifetime.patch
+0014-authorize-default-log-level-setter-by-owner.patch

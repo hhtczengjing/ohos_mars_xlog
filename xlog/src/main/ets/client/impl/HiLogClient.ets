@@ -56,12 +56,13 @@ export class HiLogClient implements ILoggerClient {
     // do nothing
   }
 
-  appenderOpen(xlogConfig: LogConfig): void {
-    // do nothing
+  appenderOpen(xlogConfig: LogConfig, maxFileSize: number, maxAliveTime: number,
+    consoleLog: boolean): number {
+    return 1;
   }
 
-  appenderClose(): void {
-    // do nothing
+  appenderClose(ownerToken: number): boolean {
+    return true;
   }
 
   appenderFlush(logInstancePtr: number, isSync: boolean): void {

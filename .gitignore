@@ -153,4 +153,4 @@ xlog/src/main/cpp/mars
 
 # Superpowers local execution state
 .superpowers/
-docs/superpowers
+docs

@@ -1,0 +1,67 @@
+From 296e32c9e6397db41a0069134af6b839b62367d6 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Wed, 23 Dec 2026 09:31:59 +0800
+Subject: [PATCH 12/14] unify exact size threshold rotation
+
+---
+ mars/xlog/src/appender.cc        |  6 ++++--
+ mars/xlog/src/file_size_policy.h | 16 ++++++++++++++++
+ 2 files changed, 20 insertions(+), 2 deletions(-)
+ create mode 100644 mars/xlog/src/file_size_policy.h
+
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index 37757232..77c85590 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -32,6 +32,7 @@
+ #include <sys/stat.h>
+ 
+ #include "mars/xlog/appender.h"
++#include "file_size_policy.h"
+ 
+ #ifdef _WIN32
+ #define PRIdMAX "lld"
+@@ -525,7 +526,7 @@ long XloggerAppender::__GetNextFileIndex(const std::string& _fileprefix, const s
+             filesize += boost::filesystem::file_size(logfilepath);
+         }
+     }
+-    return (filesize > max_file_size_) ? index + 1 : index;
++    return FileSizeLimitReached(filesize, max_file_size_) ? index + 1 : index;
+ }
+ 
+ void XloggerAppender::__MakeLogFileName(const timeval& _tv,
+@@ -773,7 +774,8 @@ bool XloggerAppender::__OpenLogFile(const std::string& _log_dir) {
+                     }
+ #endif
+                 }
+-                size_reached = file_pos >= 0 && static_cast<uint64_t>(file_pos) >= max_file_size_;
++                size_reached = file_pos >= 0
++                               && FileSizeLimitReached(static_cast<uint64_t>(file_pos), max_file_size_);
+             }
+             if (!size_reached) {
+                 return true;
+diff --git a/mars/xlog/src/file_size_policy.h b/mars/xlog/src/file_size_policy.h
+new file mode 100644
+index 00000000..9d62a72f
+--- /dev/null
++++ b/mars/xlog/src/file_size_policy.h
+@@ -0,0 +1,16 @@
++#ifndef XLOG_FILE_SIZE_POLICY_H
++#define XLOG_FILE_SIZE_POLICY_H
++
++#include <cstdint>
++
++namespace mars {
++namespace xlog {
++
++inline bool FileSizeLimitReached(uint64_t file_size, uint64_t max_file_size) {
++    return max_file_size > 0 && file_size >= max_file_size;
++}
++
++}  // namespace xlog
++}  // namespace mars
++
++#endif  // XLOG_FILE_SIZE_POLICY_H
+-- 
+2.39.5 (Apple Git-154)
+

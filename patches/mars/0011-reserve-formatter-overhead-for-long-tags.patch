@@ -1,0 +1,81 @@
+From 30185b8f5afd1e3680e3ac78f64fbcc08ab13060 Mon Sep 17 00:00:00 2001
+From: zengjing <hhtczengjing@gmail.com>
+Date: Wed, 23 Dec 2026 09:28:17 +0800
+Subject: [PATCH 11/14] reserve formatter overhead for long tags
+
+---
+ mars/xlog/src/appender.cc | 17 +++--------------
+ mars/xlog/src/formater.cc | 14 ++++++++++++++
+ 2 files changed, 17 insertions(+), 14 deletions(-)
+
+diff --git a/mars/xlog/src/appender.cc b/mars/xlog/src/appender.cc
+index e3bae18e..37757232 100644
+--- a/mars/xlog/src/appender.cc
++++ b/mars/xlog/src/appender.cc
+@@ -86,6 +86,7 @@ namespace mars {
+ namespace xlog {
+ 
+ extern void log_formater(const XLoggerInfo* _info, const char* _logbody, PtrBuffer& _log);
++extern size_t log_formater_buffer_size(const char* _log);
+ extern void ConsoleLog(const XLoggerInfo* _info, const char* _log);
+ 
+ static const int kMaxDumpLength = 4096;
+@@ -982,20 +983,8 @@ void XloggerAppender::__AsyncLogThread() {
+     }
+ }
+ 
+-static size_t __GetLogFormatBufferSize(const char* _log) {
+-    size_t buffer_size = 16 * 1024;
+-    if (nullptr != _log) {
+-        // log_formater caps the body at 0xFFFF; leave room for the header and newline.
+-        size_t required = strnlen(_log, 0xFFFF) + 1024;
+-        if (required > buffer_size) {
+-            buffer_size = required;
+-        }
+-    }
+-    return buffer_size;
+-}
+-
+ void XloggerAppender::__WriteSync(const XLoggerInfo* _info, const char* _log) {
+-    size_t buffer_size = __GetLogFormatBufferSize(_log);
++    size_t buffer_size = log_formater_buffer_size(_log);
+     std::unique_ptr<char[]> temp(new char[buffer_size]());
+     PtrBuffer log(temp.get(), 0, buffer_size);
+     log_formater(_info, _log, log);
+@@ -1008,7 +997,7 @@ void XloggerAppender::__WriteSync(const XLoggerInfo* _info, const char* _log) {
+ }
+ 
+ void XloggerAppender::__WriteAsync(const XLoggerInfo* _info, const char* _log) {
+-    size_t buffer_size = __GetLogFormatBufferSize(_log);
++    size_t buffer_size = log_formater_buffer_size(_log);
+     std::unique_ptr<char[]> temp(new char[buffer_size]());
+     PtrBuffer log_buff(temp.get(), 0, buffer_size);
+     log_formater(_info, _log, log_buff);
+diff --git a/mars/xlog/src/formater.cc b/mars/xlog/src/formater.cc
+index 8408a271..cf51540a 100644
+--- a/mars/xlog/src/formater.cc
++++ b/mars/xlog/src/formater.cc
+@@ -37,6 +37,20 @@
+ 
+ namespace mars {
+ namespace xlog {
++
++size_t log_formater_buffer_size(const char* _log) {
++    size_t buffer_size = 16 * 1024;
++    if (nullptr != _log) {
++        // Reserve the 1023-byte clamped header, the formatter's 130-byte tail
++        // margin and additional room for filename/function metadata.
++        size_t required = strnlen(_log, 0xFFFF) + 2048;
++        if (required > buffer_size) {
++            buffer_size = required;
++        }
++    }
++    return buffer_size;
++}
++
+ void log_formater(const XLoggerInfo* _info, const char* _logbody, PtrBuffer& _log) {
+     static const char* levelStrings[] = {
+         "V",
+-- 
+2.39.5 (Apple Git-154)
+
