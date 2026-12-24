@@ -1,4 +1,4 @@
-# Local HarmonyOS build/signing configuration
+# 本地签名配置，模板见 build-profile.json5.example
 /build-profile.json5
 
 # Logs

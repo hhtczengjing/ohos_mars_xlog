@@ -46,7 +46,7 @@ jobs:
         with:
           version: '6.1.0.830'
 
-      - name: Prepare unsigned build profile
+      - name: Prepare build profile
         run: cp build-profile.json5.example build-profile.json5
 
       - name: Sync mars sources
